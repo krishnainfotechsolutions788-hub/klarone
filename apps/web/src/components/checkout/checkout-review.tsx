@@ -778,7 +778,7 @@ export function CheckoutReview() {
                 </span>
               ) : (
                 <Link
-                  href="/login?redirect=/checkout"
+                  href="/login?next=/checkout"
                   className="shrink-0 text-xs font-semibold text-slate-900 underline underline-offset-4 hover:text-stone-700 whitespace-nowrap mt-0.5 sm:mt-0"
                 >
                   Sign in

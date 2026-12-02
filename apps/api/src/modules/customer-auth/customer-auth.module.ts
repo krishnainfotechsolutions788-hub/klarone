@@ -6,6 +6,7 @@ import {
 import { JwtModule } from "@nestjs/jwt";
 
 import { PrismaModule } from "../../database/prisma.module";
+import { RateLimitModule } from "../../common/rate-limit/rate-limit.module";
 import { CustomerAuthController } from "./customer-auth.controller";
 import { CustomerAuthService } from "./customer-auth.service";
 import { CUSTOMER_AUTH_PROVIDER } from "./providers/customer-auth-provider";
@@ -16,6 +17,7 @@ import { CustomerAuthGuard } from "./guards/customer-auth.guard";
   imports: [
     ConfigModule,
     PrismaModule,
+    RateLimitModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

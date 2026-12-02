@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { StorefrontHeader } from "@/components/storefront/header";
 import { StorefrontFooter } from "@/components/storefront/newsletter-and-footer";
 import { ProductExperienceView } from "@/components/catalogue/product-experience-view";
-import { getProduct, getProducts } from "@/lib/api";
+import { ApiError, getProduct, getProducts } from "@/lib/api";
 
 export const dynamicParams = true;
 
@@ -63,8 +63,11 @@ export default async function ProductPage({
   let product;
   try {
     product = await getProduct(slug);
-  } catch {
-    notFound();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      notFound();
+    }
+    throw err;
   }
 
   if (!product || !product.variants || !product.variants.length) {
@@ -73,7 +76,7 @@ export default async function ProductPage({
 
   const primaryVariant = product.variants[0];
   const primaryImage = product.media?.[0]?.url;
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://klarone.com";
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://klarone.in";
 
   // Google Rich Results Product & Offer Schema (JSON-LD)
   const productJsonLd = {

@@ -1,22 +1,55 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import type { MonitoringTimelinePoint } from "@/components/staff/monitoring-charts";
+
+const ThroughputLatencyAreaChart = dynamic(
+  () =>
+    import("@/components/staff/monitoring-charts").then(
+      (mod) => mod.ThroughputLatencyAreaChart,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center text-[12px] text-[#8c9196]">
+        Loading chart…
+      </div>
+    ),
+  },
+);
+
+const LatencyPercentilesBarChart = dynamic(
+  () =>
+    import("@/components/staff/monitoring-charts").then(
+      (mod) => mod.LatencyPercentilesBarChart,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center text-[12px] text-[#8c9196]">
+        Loading chart…
+      </div>
+    ),
+  },
+);
+
+const StatusDistributionPieChart = dynamic(
+  () =>
+    import("@/components/staff/monitoring-charts").then(
+      (mod) => mod.StatusDistributionPieChart,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full items-center justify-center text-[12px] text-[#8c9196]">
+        Loading chart…
+      </div>
+    ),
+  },
+);
 
 import {
   clearStaffAccessToken,
@@ -58,14 +91,7 @@ function formatUptime(seconds: number): string {
   return `${m}m ${seconds % 60}s`;
 }
 
-type TimelinePoint = {
-  time: string;
-  throughput: number;
-  avgLatency: number;
-  p95Latency: number;
-  cpu: number;
-  memory: number;
-};
+type TimelinePoint = MonitoringTimelinePoint;
 
 type ActiveTab = "overview" | "logs" | "alerts";
 
@@ -590,56 +616,7 @@ export default function StaffMonitoringPage() {
                 </div>
 
                 <div className="h-[220px] w-full">
-                  {timeline.length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-[12px] text-[#8c9196]">
-                      Collecting telemetry samples...
-                    </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={timeline} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorThroughput" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#008060" stopOpacity={0.25} />
-                            <stop offset="95%" stopColor="#008060" stopOpacity={0.0} />
-                          </linearGradient>
-                          <linearGradient id="colorP95" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#7c3aed" stopOpacity={0.25} />
-                            <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f1f1" />
-                        <XAxis dataKey="time" tick={{ fontSize: 11, fill: "#8c9196" }} tickLine={false} axisLine={false} />
-                        <YAxis tick={{ fontSize: 11, fill: "#8c9196" }} tickLine={false} axisLine={false} />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: "#ffffff",
-                            borderColor: "#e3e3e3",
-                            borderRadius: "10px",
-                            fontSize: "12px",
-                            boxShadow: "0 4px 12px rgba(0,0,0,0.06)",
-                          }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="throughput"
-                          name="Throughput (req/s)"
-                          stroke="#008060"
-                          strokeWidth={2}
-                          fillOpacity={1}
-                          fill="url(#colorThroughput)"
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="p95Latency"
-                          name="p95 Latency (ms)"
-                          stroke="#7c3aed"
-                          strokeWidth={2}
-                          fillOpacity={1}
-                          fill="url(#colorP95)"
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  )}
+                  <ThroughputLatencyAreaChart timeline={timeline} />
                 </div>
               </div>
 
@@ -653,26 +630,7 @@ export default function StaffMonitoringPage() {
                 </div>
 
                 <div className="h-[220px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={latencyBarData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f1f1" />
-                      <XAxis dataKey="percentile" tick={{ fontSize: 11, fill: "#8c9196" }} tickLine={false} axisLine={false} />
-                      <YAxis tick={{ fontSize: 11, fill: "#8c9196" }} tickLine={false} axisLine={false} unit="ms" />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "#ffffff",
-                          borderColor: "#e3e3e3",
-                          borderRadius: "10px",
-                          fontSize: "12px",
-                        }}
-                      />
-                      <Bar dataKey="duration" name="Duration (ms)" radius={[4, 4, 0, 0]}>
-                        {latencyBarData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <LatencyPercentilesBarChart data={latencyBarData} />
                 </div>
               </div>
             </div>
@@ -687,30 +645,7 @@ export default function StaffMonitoringPage() {
                 </div>
 
                 <div className="h-[180px] w-full">
-                  {statusPieData.length === 0 ? (
-                    <div className="flex h-full items-center justify-center text-[12px] text-[#8c9196]">
-                      No traffic recorded yet
-                    </div>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={statusPieData}
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={50}
-                          outerRadius={75}
-                          paddingAngle={3}
-                          dataKey="value"
-                        >
-                          {statusPieData.map((entry, index) => (
-                            <Cell key={`cell-${index}`} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  )}
+                  <StatusDistributionPieChart data={statusPieData} />
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] pt-3 border-t border-[#f1f1f1]">

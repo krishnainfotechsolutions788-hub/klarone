@@ -2,8 +2,10 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Put,
@@ -45,20 +47,15 @@ export class MetaobjectsController {
     return this.metaobjectsService.createMetafieldDefinition(body);
   }
 
-  @Patch("definitions/:id")
+  @Delete("definitions/:id")
   @RequirePermission("catalogue.update")
   deleteMetafieldDefinition(
-    @Param("id") id: string,
+    @Param("id", ParseIntPipe) id: number,
   ) {
-    return this.metaobjectsService.deleteMetafieldDefinition(Number(id));
-  }
-
-  @Get("definitions/:id/delete")
-  @RequirePermission("catalogue.update")
-  removeMetafieldDefinition(
-    @Param("id") id: string,
-  ) {
-    return this.metaobjectsService.deleteMetafieldDefinition(Number(id));
+    if (id <= 0) {
+      throw new BadRequestException("Definition id must be a positive integer.");
+    }
+    return this.metaobjectsService.deleteMetafieldDefinition(id);
   }
 
   /* ---------------- Entries ---------------- */

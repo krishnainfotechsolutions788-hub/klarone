@@ -15,10 +15,11 @@ interface ProductViewProps {
 function formatPrice(amount: string | number, currency = "INR"): string {
   const numeric = Number(amount);
   if (!Number.isFinite(numeric)) return `${currency} ${amount}`;
-  return `Rs. ${numeric.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: currency || "INR",
+    maximumFractionDigits: 0,
+  }).format(numeric);
 }
 
 const COLOR_HEX_FALLBACKS: Record<string, string> = {
@@ -102,6 +103,8 @@ export function ProductExperienceView({ product }: ProductViewProps) {
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [addedToast, setAddedToast] = useState(false);
+  const [cartError, setCartError] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Accordion state
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -167,16 +170,26 @@ export function ProductExperienceView({ product }: ProductViewProps) {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const handleAddToCart = async () => {
-    if (!activeVariant || isAdding) return;
+  const handleAddToCart = async (): Promise<boolean> => {
+    if (!activeVariant || isAdding) return false;
     setIsAdding(true);
+    setCartError(null);
     try {
       await addItem({
         product,
         variantId: activeVariant.id,
+        quantity,
       });
       setAddedToast(true);
       setTimeout(() => setAddedToast(false), 2200);
+      return true;
+    } catch (err) {
+      setCartError(
+        err instanceof Error
+          ? err.message
+          : "Unable to add this laptop to your cart. Please try again.",
+      );
+      return false;
     } finally {
       setIsAdding(false);
     }
@@ -184,8 +197,21 @@ export function ProductExperienceView({ product }: ProductViewProps) {
 
   const handleBuyNow = async () => {
     if (!activeVariant) return;
-    await handleAddToCart();
-    router.push("/cart");
+    const ok = await handleAddToCart();
+    if (ok) {
+      router.push("/cart");
+    }
+  };
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === "undefined") return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
   };
 
   // Helper to extract a variant's value for a given option name
@@ -1003,20 +1029,48 @@ export function ProductExperienceView({ product }: ProductViewProps) {
               </div>
             </div>
 
+            {/* Cart Error Banner */}
+            {cartError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+                {cartError}
+              </div>
+            )}
+
             {/* Social Share & Need Help */}
             <div className="flex items-center justify-between border-t border-neutral-200/80 pt-5">
-              <div className="flex items-center gap-3 text-xs text-neutral-500">
+              <div className="flex items-center gap-3 text-xs text-neutral-600">
                 <span>Share:</span>
-                <button type="button" className="text-neutral-900 hover:text-blue-600 font-bold transition">f</button>
-                <button type="button" className="text-neutral-900 hover:text-red-600 font-bold transition">P</button>
-                <button type="button" className="text-neutral-900 hover:text-neutral-950 font-bold transition">𝕏</button>
+                <button
+                  type="button"
+                  onClick={handleCopyShareLink}
+                  className="font-medium text-neutral-900 underline-offset-2 hover:underline transition"
+                >
+                  {copiedLink ? "Copied ✓" : "Copy link"}
+                </button>
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Check out ${product.name} on Klarone: https://klarone.in/laptops/${product.slug}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-neutral-900 hover:text-emerald-700 transition"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={`https://x.com/intent/tweet?text=${encodeURIComponent(`${product.name} on Klarone`)}&url=${encodeURIComponent(`https://klarone.in/laptops/${product.slug}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Share on X"
+                  className="text-neutral-900 hover:text-neutral-950 font-bold transition"
+                >
+                  𝕏
+                </a>
               </div>
 
               <Link
-                href="/account"
+                href="/support"
                 className="rounded-full border border-neutral-300 px-4 py-1.5 text-xs font-medium text-neutral-900 hover:bg-neutral-100 transition"
               >
-                Need Help ?
+                Need Help?
               </Link>
             </div>
           </div>

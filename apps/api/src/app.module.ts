@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { AppController } from "./app.controller";
+import { AppService } from "./app.service";
 import { StorageModule } from "./common/storage/storage.module";
 import { PrismaModule } from "./database/prisma.module";
 import { BetterAuthModule } from "./auth/better-auth.module";
@@ -44,6 +46,8 @@ import { MonitoringModule } from "./modules/monitoring/monitoring.module";
     MetaobjectsModule,
     MonitoringModule,
   ],
+  controllers: [AppController],
+  providers: [AppService],
 })
 export class AppModule {}
 

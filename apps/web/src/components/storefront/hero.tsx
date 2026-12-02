@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -79,20 +80,28 @@ export function StorefrontHero() {
       {/* Cinematic Night Cityscape Architecture Background */}
       <div className="absolute inset-0 -z-10 h-full w-full overflow-hidden">
         {/* Mobile Background Image (phones / small screens) */}
-        <div
-          className="block sm:hidden absolute inset-0 h-full w-full bg-cover bg-center bg-no-repeat transition-transform duration-1000 scale-[1.02]"
-          style={{
-            backgroundImage: "url('/mobile.png')",
-          }}
-        />
+        <div className="block sm:hidden absolute inset-0 h-full w-full">
+          <Image
+            src="/mobile.webp"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-center transition-transform duration-1000 scale-[1.02]"
+          />
+        </div>
 
         {/* Desktop / Tablet Background Image */}
-        <div
-          className="hidden sm:block absolute inset-0 h-full w-full bg-cover bg-center bg-no-repeat transition-transform duration-1000 scale-[1.02]"
-          style={{
-            backgroundImage: "url('/hero-laptop-detail.jpg')",
-          }}
-        />
+        <div className="hidden sm:block absolute inset-0 h-full w-full">
+          <Image
+            src="/hero-laptop-detail.jpg"
+            alt=""
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-center transition-transform duration-1000 scale-[1.02]"
+          />
+        </div>
 
         {/* Top Dark Vignette: keeps floating navbar & upper text perfectly legible */}
         <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/20 to-black/40" />

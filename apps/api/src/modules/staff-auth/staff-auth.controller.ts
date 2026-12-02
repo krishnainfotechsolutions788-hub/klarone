@@ -5,17 +5,14 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import { StaffAuthService } from "./staff-auth.service";
 import { StaffAuthGuard } from "./guards/staff-auth.guard";
 import { StaffPermissionGuard } from "./guards/permission.guard";
 import { CurrentStaff } from "./decorators/current-staff.decorator";
 import { RequirePermission } from "./decorators/require-permission.decorator";
 import type { AuthenticatedStaff } from "./staff-auth.types";
-
-interface StaffLoginBody {
-  email: string;
-  password: string;
-}
+import { StaffLoginDto } from "./dto/staff-login.dto";
 
 @Controller("staff-auth")
 export class StaffAuthController {
@@ -24,7 +21,9 @@ export class StaffAuthController {
   ) {}
 
   @Post("login")
-  async login(@Body() body: StaffLoginBody) {
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async login(@Body() body: StaffLoginDto) {
     return this.staffAuthService.login(
       body.email,
       body.password,

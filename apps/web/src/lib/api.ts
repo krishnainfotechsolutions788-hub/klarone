@@ -14,6 +14,16 @@ import type {
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
 async function apiFetch<T>(
   path: string,
   init?: RequestInit,
@@ -29,7 +39,8 @@ async function apiFetch<T>(
   });
 
   if (!response.ok) {
-    throw new Error(
+    throw new ApiError(
+      response.status,
       `API request failed: ${response.status} ${response.statusText}`,
     );
   }

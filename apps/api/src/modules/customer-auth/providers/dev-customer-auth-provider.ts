@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from "@nestjs/common";
 import { randomInt, randomUUID } from "node:crypto";
@@ -13,14 +15,15 @@ import type { VerifiedCustomerIdentity } from "../types/customer-identity.types"
 
 import { PrismaService } from "../../../database/prisma.service";
 
-interface DemoOtpChallenge {
-  challengeId: string;
+interface StoredOtpChallenge {
   identifier: string;
   isEmail: boolean;
   code: string;
-  expiresAt: number;
-  verified: boolean;
+  attempts: number;
 }
+
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_CHALLENGE_PREFIX = "klarone:otp:";
 
 @Injectable()
 export class DevCustomerAuthProvider
@@ -28,14 +31,9 @@ export class DevCustomerAuthProvider
 {
   readonly providerName = "DEV_OTP";
 
+  private readonly logger = new Logger(DevCustomerAuthProvider.name);
   private readonly demoOtp = "123456";
-  private readonly challengeLifetimeMs =
-    5 * 60 * 1000;
-
-  private readonly challenges = new Map<
-    string,
-    DemoOtpChallenge
-  >();
+  private readonly challengeLifetimeMs = 5 * 60 * 1000;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -45,28 +43,44 @@ export class DevCustomerAuthProvider
     const { normalized, isEmail } =
       this.normalizeIdentifier(identifier);
 
+    const isProd = process.env.NODE_ENV === "production";
+
+    if (!isEmail && isProd && !process.env.SMS_PROVIDER_API_KEY) {
+      throw new ServiceUnavailableException(
+        "Phone OTP login is temporarily unavailable. Please sign in with email or Google.",
+      );
+    }
+
     const challengeId = randomUUID();
-    // For emails, generate a genuine, cryptographically secure 6-digit dynamic OTP.
-    // For test phone numbers in dev, use demoOtp unless in production.
     const generatedOtp = isEmail
       ? randomInt(100000, 1000000).toString()
-      : (process.env.NODE_ENV === "production"
+      : (isProd
           ? randomInt(100000, 1000000).toString()
           : this.demoOtp);
 
-    this.challenges.set(challengeId, {
-      challengeId,
+    const payload: StoredOtpChallenge = {
       identifier: normalized,
       isEmail,
       code: generatedOtp,
-      expiresAt:
-        Date.now() + this.challengeLifetimeMs,
-      verified: false,
+      attempts: 0,
+    };
+
+    const expiresAt = new Date(Date.now() + this.challengeLifetimeMs);
+
+    await this.prisma.verification.create({
+      data: {
+        id: challengeId,
+        identifier: `${OTP_CHALLENGE_PREFIX}${challengeId}`,
+        value: JSON.stringify(payload),
+        expiresAt,
+      },
     });
 
-    console.log("=================================================");
-    console.log(`[Customer Auth OTP] Sent to: ${normalized} | Code: ${generatedOtp}`);
-    console.log("=================================================");
+    if (!isProd) {
+      this.logger.debug(
+        `[Customer Auth OTP] Sent to: ${normalized} | Code: ${generatedOtp}`,
+      );
+    }
 
     // Dispatch real email via Resend if email identifier (fire-and-forget in background so UI responds instantly)
     if (isEmail) {
@@ -74,7 +88,11 @@ export class DevCustomerAuthProvider
         try {
           const resendApiKey = process.env.RESEND_API_KEY;
           if (!resendApiKey) {
-            console.log(`[Resend Dev] No RESEND_API_KEY set. Development OTP is ${generatedOtp}`);
+            if (!isProd) {
+              this.logger.debug(
+                `[Resend Dev] No RESEND_API_KEY set. Development OTP for ${normalized}: ${generatedOtp}`,
+              );
+            }
             return;
           }
           const { Resend } = await import("resend");
@@ -97,20 +115,19 @@ export class DevCustomerAuthProvider
             `,
           });
           if (res.error) {
-            console.error("[Resend Error] Failed to send email OTP:", res.error);
+            this.logger.error(`[Resend Error] Failed to send email OTP: ${JSON.stringify(res.error)}`);
           } else {
-            console.log(`[Resend Live] Verification code ${generatedOtp} successfully delivered to ${normalized}. ID: ${res.data?.id}`);
+            this.logger.log(`[Resend Live] Verification email delivered to ${this.maskEmail(normalized)}. ID: ${res.data?.id}`);
           }
         } catch (mailErr) {
-          console.error("[Resend Error] Exception sending email OTP:", mailErr);
+          this.logger.error(`[Resend Error] Exception sending email OTP: ${String(mailErr)}`);
         }
       })();
     }
 
     return {
       challengeId,
-      expiresInSeconds:
-        this.challengeLifetimeMs / 1000,
+      expiresInSeconds: this.challengeLifetimeMs / 1000,
       maskedPhone: isEmail
         ? this.maskEmail(normalized)
         : this.maskPhone(normalized),
@@ -120,13 +137,32 @@ export class DevCustomerAuthProvider
   async verifyOtp(
     input: CustomerOtpVerificationInput,
   ): Promise<VerifiedCustomerIdentity> {
-    const challenge =
-      this.challenges.get(input.challengeId);
+    const challengeKey = `${OTP_CHALLENGE_PREFIX}${input.challengeId}`;
+    const record = await this.prisma.verification.findFirst({
+      where: {
+        identifier: challengeKey,
+      },
+    });
 
-    if (!challenge) {
+    if (!record) {
       throw new UnauthorizedException(
         "Invalid or expired verification challenge",
       );
+    }
+
+    if (record.expiresAt.getTime() < Date.now()) {
+      await this.prisma.verification.delete({ where: { id: record.id } }).catch(() => undefined);
+      throw new UnauthorizedException(
+        "Invalid or expired verification code",
+      );
+    }
+
+    let challenge: StoredOtpChallenge;
+    try {
+      challenge = JSON.parse(record.value) as StoredOtpChallenge;
+    } catch {
+      await this.prisma.verification.delete({ where: { id: record.id } }).catch(() => undefined);
+      throw new UnauthorizedException("Invalid verification challenge");
     }
 
     const { normalized } =
@@ -138,33 +174,33 @@ export class DevCustomerAuthProvider
       );
     }
 
-    if (
-      challenge.verified ||
-      Date.now() > challenge.expiresAt
-    ) {
-      this.challenges.delete(
-        input.challengeId,
-      );
-
+    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
+      await this.prisma.verification.delete({ where: { id: record.id } }).catch(() => undefined);
       throw new UnauthorizedException(
-        "Invalid or expired verification code",
+        "Too many failed verification attempts. Please request a new code.",
       );
     }
 
     const inputCode = input.code.trim();
+    const isProd = process.env.NODE_ENV === "production";
     let isCodeValid = inputCode === challenge.code;
+
     // Allow demo fallback ONLY in local development for mock phone numbers
-    if (!isCodeValid && process.env.NODE_ENV !== "production" && !challenge.isEmail) {
+    if (!isCodeValid && !isProd && !challenge.isEmail) {
       isCodeValid = inputCode === "123456" || inputCode === "1234";
     }
 
-    // Check if code was generated and saved by Better Auth in verification table
+    // Check if code was generated and saved by Better Auth in verification table (exact-match identifier)
     if (!isCodeValid) {
       try {
         const matchingVerification = await this.prisma.verification.findFirst({
           where: {
             identifier: {
-              contains: normalized,
+              in: [
+                normalized,
+                `sign-in-otp-${normalized}`,
+                `email-verification-otp-${normalized}`,
+              ],
             },
             value: inputCode,
             expiresAt: {
@@ -175,25 +211,38 @@ export class DevCustomerAuthProvider
         if (matchingVerification) {
           isCodeValid = true;
           await this.prisma.verification.delete({
-            where: {
-              id: matchingVerification.id,
-            },
+            where: { id: matchingVerification.id },
           });
         }
       } catch (err) {
-        console.warn("[CustomerAuth] Better Auth verification check note:", err);
+        this.logger.warn(`[CustomerAuth] Better Auth verification check note: ${String(err)}`);
       }
     }
 
     if (!isCodeValid) {
-      throw new UnauthorizedException(
-        "Invalid verification code",
-      );
+      const nextAttempts = challenge.attempts + 1;
+      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+        await this.prisma.verification.delete({ where: { id: record.id } }).catch(() => undefined);
+        throw new UnauthorizedException(
+          "Too many failed verification attempts. Please request a new code.",
+        );
+      }
+
+      await this.prisma.verification.update({
+        where: { id: record.id },
+        data: {
+          value: JSON.stringify({
+            ...challenge,
+            attempts: nextAttempts,
+          }),
+        },
+      });
+
+      throw new UnauthorizedException("Invalid verification code");
     }
 
-    challenge.verified = true;
-
-    this.challenges.delete(input.challengeId);
+    // Delete challenge after successful verification (single-use)
+    await this.prisma.verification.delete({ where: { id: record.id } }).catch(() => undefined);
 
     return {
       provider: this.providerName,
@@ -205,8 +254,8 @@ export class DevCustomerAuthProvider
       email: challenge.isEmail ? normalized : null,
       phone: challenge.isEmail ? null : normalized,
       metadata: {
-        source: "development",
-        otpMode: "demo",
+        source: isProd ? "production" : "development",
+        otpMode: challenge.isEmail ? "email" : "sms",
       },
     };
   }
@@ -255,11 +304,8 @@ export class DevCustomerAuthProvider
     }
 
     const visibleDigits = 4;
-    const hiddenCount =
-      phone.length - visibleDigits;
+    const hiddenCount = phone.length - visibleDigits;
 
-    return `${"*".repeat(hiddenCount)}${phone.slice(
-      -visibleDigits,
-    )}`;
+    return `${"*".repeat(hiddenCount)}${phone.slice(-visibleDigits)}`;
   }
 }

@@ -1,9 +1,11 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import Decimal from "decimal.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import Razorpay from "razorpay";
 
@@ -30,6 +32,7 @@ export class RazorpayPaymentProvider
       "RAZORPAY",
     ];
 
+  private readonly logger = new Logger(RazorpayPaymentProvider.name);
   private client: Razorpay | null = null;
 
   constructor(
@@ -65,8 +68,9 @@ export class RazorpayPaymentProvider
         input.amount,
       );
 
-    const razorpayOrder =
-      await client.orders.create({
+    let razorpayOrder: { id: string; amount: string | number; currency: string };
+    try {
+      razorpayOrder = await client.orders.create({
         amount: amountInPaise,
         currency: input.currency,
         receipt: input.orderNumber,
@@ -79,6 +83,12 @@ export class RazorpayPaymentProvider
             input.customerId,
         },
       });
+    } catch (err) {
+      this.logger.error(`Razorpay order creation failed for ${input.orderNumber}: ${String(err)}`);
+      throw new ServiceUnavailableException(
+        "Unable to initiate Razorpay payment at the moment. Please try again.",
+      );
+    }
 
     return {
       provider:
@@ -185,10 +195,25 @@ export class RazorpayPaymentProvider
      * signature validation. Klarone uses this provider-side
      * response as the source of truth for payment status.
      */
-    const razorpayPayment =
-      await client.payments.fetch(
+    let razorpayPayment: {
+      id: string;
+      order_id: string;
+      status: string;
+      amount: string | number;
+      currency: string;
+      captured: boolean;
+      method: string;
+    };
+    try {
+      razorpayPayment = await client.payments.fetch(
         input.providerPaymentId,
       );
+    } catch (err) {
+      this.logger.error(`Razorpay payment fetch failed for ${input.providerPaymentId}: ${String(err)}`);
+      throw new ServiceUnavailableException(
+        "Unable to verify payment with Razorpay right now. Please try again.",
+      );
+    }
 
     if (
       razorpayPayment.order_id !==
@@ -315,29 +340,24 @@ export class RazorpayPaymentProvider
   private toSmallestCurrencyUnit(
     amount: string,
   ): number {
-    const numericAmount =
-      Number(amount);
-
-    if (
-      !Number.isFinite(
-        numericAmount,
-      ) ||
-      numericAmount <= 0
-    ) {
-      throw new Error(
-        "Invalid payment amount",
-      );
+    let dec: Decimal;
+    try {
+      dec = new Decimal(amount);
+    } catch {
+      throw new BadRequestException("Invalid payment amount");
     }
 
-    const smallestUnit =
-      Math.round(
-        numericAmount * 100,
-      );
+    if (!dec.isFinite() || dec.lte(0)) {
+      throw new BadRequestException("Invalid payment amount");
+    }
 
-    if (smallestUnit <= 0) {
-      throw new Error(
-        "Invalid payment amount",
-      );
+    const smallestUnit = dec
+      .mul(100)
+      .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+      .toNumber();
+
+    if (!Number.isSafeInteger(smallestUnit) || smallestUnit <= 0) {
+      throw new BadRequestException("Invalid payment amount");
     }
 
     return smallestUnit;

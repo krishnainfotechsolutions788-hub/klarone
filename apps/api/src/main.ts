@@ -1,6 +1,9 @@
+import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
+import helmet from "helmet";
 import { AppModule } from "./app.module";
+import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -8,11 +11,27 @@ async function bootstrap(): Promise<void> {
     rawBody: true,
   });
 
-  // Trust Render reverse proxy for accurate client IP and secure cookies
-  app.set("trust proxy", true);
+  // Trust single reverse proxy hop (Render / Koyeb) for accurate client IP & secure cookies
+  app.set("trust proxy", 1);
 
-  app.useBodyParser("json", { limit: "25mb" });
-  app.useBodyParser("urlencoded", { limit: "25mb", extended: true });
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+    }),
+  );
+
+  app.useBodyParser("json", { limit: "2mb" });
+  app.useBodyParser("urlencoded", { limit: "2mb", extended: true });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidUnknownValues: false,
+    }),
+  );
+
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   const allowedOrigins = (
     process.env.WEB_ORIGINS ??

@@ -987,12 +987,9 @@ export default function StaffOrdersPage() {
           </div>
         </div>
 
-        {/* Learn more helper */}
+        {/* Footer helper */}
         <div className="mt-6 text-center text-[12px] text-[#616161]">
-          <span>Learn more about </span>
-          <a href="#" className="text-[#303030] font-medium hover:underline">
-            managing orders
-          </a>
+          <span>Orders update in real time as payments and fulfillments are confirmed.</span>
         </div>
       </div>
     </div>

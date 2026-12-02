@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -9,12 +8,13 @@ import {
   UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
+import { Throttle, ThrottlerGuard } from "@nestjs/throttler";
 import type { Request } from "express";
 import { fromNodeHeaders } from "better-auth/node";
 
 import { CustomerAuthService } from "./customer-auth.service";
-import type { RequestOtpDto } from "./dto/request-otp.dto";
-import type { VerifyOtpDto } from "./dto/verify-otp.dto";
+import { RequestOtpDto } from "./dto/request-otp.dto";
+import { VerifyOtpDto } from "./dto/verify-otp.dto";
 import { CurrentCustomer } from "./current-customer.decorator";
 import { CustomerAuthGuard } from "./guards/customer-auth.guard";
 import type { AuthenticatedCustomer } from "./types/customer-session.types";
@@ -30,11 +30,15 @@ export class CustomerAuthController {
   ) {}
 
   @Post("request-otp")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async requestOtp(@Body() body: RequestOtpDto) {
     return this.customerAuthService.requestOtp(body.phone);
   }
 
   @Post("verify-otp")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async verifyOtp(@Body() body: VerifyOtpDto) {
     return this.customerAuthService.verifyOtp(body);
   }
@@ -45,6 +49,8 @@ export class CustomerAuthController {
    * Untrusted client bodies cannot forge an arbitrary user identity.
    */
   @Post("sync-session")
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async syncSession(@Req() req: Request) {
     const session = await this.auth.api.getSession({
       headers: fromNodeHeaders(req.headers),

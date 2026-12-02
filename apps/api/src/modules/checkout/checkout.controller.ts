@@ -10,7 +10,8 @@ import {
 import { CustomerAuthGuard } from "../customer-auth/guards/customer-auth.guard";
 import { CurrentCustomer } from "../customer-auth/current-customer.decorator";
 import type { AuthenticatedCustomer } from "../customer-auth/types/customer-session.types";
-import type { CheckoutQuoteDto } from "./dto/checkout-quote.dto";
+import { CheckoutQuoteDto } from "./dto/checkout-quote.dto";
+import { CreateOrderDto } from "./dto/create-order.dto";
 import { CheckoutService } from "./checkout.service";
 
 @Controller("checkout")
@@ -31,7 +32,7 @@ export class CheckoutController {
   async createOrder(
     @CurrentCustomer()
     customer: AuthenticatedCustomer,
-    @Body() body?: import("./dto/create-order.dto").CreateOrderDto,
+    @Body() body?: CreateOrderDto,
   ) {
     return this.checkoutService.createOrder(
       customer,

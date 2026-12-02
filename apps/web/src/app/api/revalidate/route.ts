@@ -4,9 +4,16 @@ import { revalidatePath } from "next/cache";
 export async function POST(request: NextRequest) {
   try {
     const secret = request.nextUrl.searchParams.get("secret");
-    const configuredSecret = process.env.REVALIDATION_SECRET || "klarone_revalidation_secret_2026";
+    const configuredSecret = process.env.REVALIDATION_SECRET;
 
-    if (secret !== configuredSecret) {
+    if (!configuredSecret) {
+      return NextResponse.json(
+        { message: "Revalidation secret is not configured" },
+        { status: 500 },
+      );
+    }
+
+    if (!secret || secret !== configuredSecret) {
       return NextResponse.json({ message: "Invalid revalidation secret" }, { status: 401 });
     }
 

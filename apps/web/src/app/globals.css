@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root {
@@ -77,9 +76,9 @@ textarea {
   caret-color: #d6f088;
 }
 
-/* Focus Visible Accessible Ring Floor */
+/* Focus Visible Accessible Ring Floor (high contrast on light & dark surfaces) */
 :focus-visible {
-  outline: 2px solid #d6f088;
+  outline: 2px solid #0f2a22;
   outline-offset: 2px;
 }
 

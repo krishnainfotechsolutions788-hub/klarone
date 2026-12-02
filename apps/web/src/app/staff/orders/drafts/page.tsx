@@ -661,12 +661,9 @@ export default function StaffDraftOrdersPage() {
           </div>
         </div>
 
-        {/* Learn more helper */}
+        {/* Footer helper */}
         <div className="mt-6 text-center text-[12px] text-[#616161]">
-          <span>Learn more about </span>
-          <a href="#" className="text-[#303030] font-medium hover:underline">
-            managing draft orders
-          </a>
+          <span>Draft orders can be edited or converted into confirmed orders at any time.</span>
         </div>
       </div>
     </div>

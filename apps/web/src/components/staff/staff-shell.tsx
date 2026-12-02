@@ -177,9 +177,11 @@ const navigation: NavItem[] = [
 function SidebarNavItem({
   item,
   pathname,
+  onNavigate,
 }: {
   item: NavItem;
   pathname: string;
+  onNavigate?: () => void;
 }) {
   const childActive =
     item.children?.some(
@@ -219,6 +221,7 @@ function SidebarNavItem({
       <Link
         href={item.href}
         prefetch={true}
+        onClick={onNavigate}
         className={`${rowClass} active:scale-[0.98] transition-transform`}
       >
         <span className={iconBox}>{item.icon}</span>
@@ -233,6 +236,7 @@ function SidebarNavItem({
         <Link
           href={item.href}
           prefetch={true}
+          onClick={onNavigate}
           className={`${rowClass} active:scale-[0.98] transition-transform`}
         >
           <span className={iconBox}>{item.icon}</span>
@@ -264,6 +268,7 @@ function SidebarNavItem({
                 key={child.href}
                 href={child.href}
                 prefetch={true}
+                onClick={onNavigate}
                 className={[
                   "ml-[26px] flex h-8 items-center rounded-lg px-2.5",
                   "text-[13px] leading-none",
@@ -292,23 +297,23 @@ export function StaffShell({
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [profile, setProfile] = useState<CurrentStaffProfile | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const isLoginPage = pathname === "/staff/login";
 
-  useEffect(() => {
-    if (isLoginPage) {
-      setReady(true);
-      return;
-    }
+  function loadProfile() {
     const token = getStaffAccessToken();
     if (!token) {
       router.replace("/staff/login");
       return;
     }
 
+    setAuthError(null);
     getCurrentStaffProfile(token)
       .then((p) => {
         setProfile(p);
+        setAuthError(null);
         setReady(true);
       })
       .catch((err) => {
@@ -317,10 +322,30 @@ export function StaffShell({
           router.replace("/staff/login");
           return;
         }
-        // Fallback: token valid or transient network error, proceed
+        // Fail CLOSED: never grant permissions if profile verification failed
+        setProfile(null);
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : "Unable to verify staff session. Please retry or sign in again.",
+        );
         setReady(true);
       });
+  }
+
+  useEffect(() => {
+    if (isLoginPage) {
+      setReady(true);
+      return;
+    }
+    loadProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoginPage, router]);
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
 
   function logout() {
     clearStaffAccessToken();
@@ -328,8 +353,8 @@ export function StaffShell({
   }
 
   function hasPermission(code?: string): boolean {
+    if (!profile) return false;
     if (!code) return true;
-    if (!profile) return true; // optimistic while loading
     if (profile.isSuperAdmin || profile.roles.includes("SUPER_ADMIN")) return true;
     return profile.permissions.includes(code);
   }
@@ -353,112 +378,198 @@ export function StaffShell({
   // Check URL guard: If user navigated directly to an unauthorized URL, block with friendly access denied UI
   const currentRouteRequires = (() => {
     if (pathname.startsWith("/staff/orders")) return "orders.read";
-    if (pathname.startsWith("/staff/catalogue/products") || pathname.startsWith("/staff/catalogue/brands") || pathname.startsWith("/staff/catalogue/categories") || pathname.startsWith("/staff/catalogue/collections")) return "catalogue.read";
+    if (
+      pathname.startsWith("/staff/catalogue/products") ||
+      pathname.startsWith("/staff/catalogue/brands") ||
+      pathname.startsWith("/staff/catalogue/categories") ||
+      pathname.startsWith("/staff/catalogue/collections")
+    ) {
+      return "catalogue.read";
+    }
     if (pathname.startsWith("/staff/inventory")) return "inventory.read";
     if (pathname.startsWith("/staff/customers")) return "customers.read";
     if (pathname.startsWith("/staff/users")) return "users.read";
+    if (pathname.startsWith("/staff/roles")) return "roles.read";
+    if (pathname.startsWith("/staff/analytics")) return "platform.settings.read";
     return null;
   })();
 
-  const isAccessDenied = currentRouteRequires && !hasPermission(currentRouteRequires);
+  const isAccessDenied = Boolean(
+    profile && currentRouteRequires && !hasPermission(currentRouteRequires),
+  );
 
   if (isLoginPage) return <>{children}</>;
 
   if (!ready) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-white">
-        <div className="text-sm text-neutral-400">Loading…</div>
+        <div className="text-sm text-neutral-500">Verifying staff session…</div>
       </div>
     );
   }
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-[#1c1c1c]">
-      <aside className="hidden h-screen w-[240px] shrink-0 flex-col bg-[#1c1c1c] text-white md:flex">
-        <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
-          <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md">
+  const roleLabel = profile?.isSuperAdmin
+    ? "SUPER ADMIN"
+    : profile?.roles?.[0] || "KLARONE STAFF";
+
+  const sidebarContent = (onNavigate?: () => void) => (
+    <>
+      <div className="flex items-center gap-2.5 px-3 pt-3 pb-3">
+        <div className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md">
+          <Image
+            src="/logo/icon2.png"
+            alt="Klarone Logo"
+            width={32}
+            height={32}
+            className="h-full w-full object-contain"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] leading-tight font-semibold text-white">
+            {roleLabel}
+          </div>
+        </div>
+      </div>
+
+      <nav className="flex-1 space-y-[2px] overflow-y-auto px-2 pb-3" aria-label="Staff navigation">
+        {visibleNavigation.map((item) => (
+          <SidebarNavItem
+            key={item.href}
+            item={item}
+            pathname={pathname}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </nav>
+
+      <div className="border-t border-white/[0.07] p-2">
+        <div className="flex items-center gap-2 px-2 py-1.5">
+          <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md">
             <Image
               src="/logo/icon2.png"
-              alt="Logo"
-              width={32}
-              height={32}
+              alt="Staff Avatar"
+              width={28}
+              height={28}
               className="h-full w-full object-contain"
             />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[13.5px] leading-tight font-semibold text-white">
-              SUPER ADMIN
+            <div className="truncate text-[12px] leading-tight font-medium text-white">
+              {profile ? profile.name : "Klarone Staff"}
             </div>
           </div>
-          <button
-            type="button"
-            aria-label="Collapse sidebar"
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8f8f8f] hover:bg-white/[0.07] hover:text-white"
-          >
-            <CollapseIcon />
-          </button>
         </div>
 
-        <div className="px-3 pt-1 pb-2">
-          <button
-            type="button"
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-white/[0.07] px-3 text-left text-[13px] leading-none text-[#b5b5b5] transition-colors hover:bg-white/[0.12]"
-          >
-            <SearchIcon />
-            <span className="flex-1">Search</span>
-            <span className="rounded border border-white/[0.15] px-1.5 py-0.5 text-[10px] leading-none text-[#8f8f8f]">
-              Ctrl K
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="mt-1 flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] leading-none text-[#b5b5b5] transition-colors hover:bg-white/[0.07] hover:text-white"
+        >
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+            <SignOutIcon />
+          </span>
+          <span className="flex-1 text-left">Sign out</span>
+        </button>
+      </div>
+    </>
+  );
 
-        <nav className="flex-1 space-y-[2px] overflow-y-auto px-2 pb-3">
-          {visibleNavigation.map((item) => (
-            <SidebarNavItem key={item.href} item={item} pathname={pathname} />
-          ))}
-        </nav>
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-[#1c1c1c] md:flex-row">
+      {/* Mobile Top Bar (< 768px) */}
+      <div className="flex h-13 shrink-0 items-center justify-between border-b border-white/10 bg-[#1c1c1c] px-3 text-white md:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          aria-label="Open staff navigation menu"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#d4d4d4] hover:bg-white/10 hover:text-white"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+          </svg>
+        </button>
+        <span className="text-[13px] font-semibold tracking-wide text-white">
+          Klarone Staff
+        </span>
+        <button
+          type="button"
+          onClick={logout}
+          aria-label="Sign out"
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-[#b5b5b5] hover:bg-white/10 hover:text-white"
+        >
+          <SignOutIcon />
+        </button>
+      </div>
 
-        <div className="border-t border-white/[0.07] p-2">
-          <div className="flex items-center gap-2 px-2 py-1.5">
-            <div className="relative flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-md">
-              <Image
-                src="/logo/icon2.png"
-                alt="Avatar"
-                width={28}
-                height={28}
-                className="h-full w-full object-contain"
-              />
+      {/* Mobile Slide-Over Sidebar Drawer (< 768px) */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-[260px] max-w-[82vw] flex-col bg-[#1c1c1c] text-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 px-3 py-2.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
+                Navigation
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close staff navigation menu"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-neutral-300 hover:bg-white/10 hover:text-white"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[12px] leading-tight font-medium text-white">
-                {profile ? profile.name : "Klarone Admin"}
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Notifications"
-              className="flex h-7 w-7 items-center justify-center rounded-lg text-[#8f8f8f] hover:bg-white/[0.07] hover:text-white"
-            >
-              <BellIcon />
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={logout}
-            className="mt-1 flex h-9 w-full items-center gap-3 rounded-lg px-2.5 text-[13px] leading-none text-[#b5b5b5] transition-colors hover:bg-white/[0.07] hover:text-white"
-          >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-              <SignOutIcon />
-            </span>
-            <span className="flex-1 text-left">Sign out</span>
-          </button>
+            {sidebarContent(() => setMobileNavOpen(false))}
+          </aside>
         </div>
+      )}
+
+      {/* Desktop Sidebar (>= 768px) */}
+      <aside className="hidden h-screen w-[240px] shrink-0 flex-col bg-[#1c1c1c] text-white md:flex">
+        {sidebarContent()}
       </aside>
 
-      <div className="min-w-0 flex-1 overflow-y-auto bg-[#1c1c1c] pt-1">
-        <main className="min-h-[calc(100vh-4px)] min-w-0 overflow-hidden rounded-tl-2xl bg-white">
-          {isAccessDenied ? (
+      <div className="min-w-0 flex-1 overflow-y-auto bg-[#1c1c1c] md:pt-1">
+        <main className="min-h-[calc(100vh-4px)] min-w-0 overflow-hidden bg-white md:rounded-tl-2xl">
+          {authError || !profile ? (
+            <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+                </svg>
+              </div>
+              <h2 className="mt-4 text-base font-bold text-[#1a1a1a]">
+                Session Verification Failed
+              </h2>
+              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[#616161]">
+                {authError || "Your staff permissions could not be verified. Access is restricted until your session is confirmed."}
+              </p>
+              <div className="mt-5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReady(false);
+                    loadProfile();
+                  }}
+                  className="rounded-lg bg-[#1a1a1a] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#303030]"
+                >
+                  Retry Verification
+                </button>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="rounded-lg border border-[#d4d4d4] bg-white px-4 py-2 text-xs font-semibold text-[#303030] hover:bg-[#f7f7f7]"
+                >
+                  Sign In Again
+                </button>
+              </div>
+            </div>
+          ) : isAccessDenied ? (
             <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

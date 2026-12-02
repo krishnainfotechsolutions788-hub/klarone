@@ -877,7 +877,7 @@ export function LoginForm() {
             className="relative h-full w-full overflow-hidden rounded-[24px] bg-[#F7F8F4] shadow-sm"
           >
             <Image
-              src="/mobile.png"
+              src="/mobile.webp"
               alt="Klarone Workspace & Laptop Experience"
               fill
               priority

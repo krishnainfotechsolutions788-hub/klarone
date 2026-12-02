@@ -478,6 +478,7 @@ model ProductVariant {
   @@index([productId])
   @@index([status])
   @@index([sellingPrice])
+  @@index([ramGb, storageGb])
 }
 
 model ProductSpecification {
@@ -832,6 +833,7 @@ model Inventory {
 
   @@unique([warehouseId, productVariantId])
   @@index([productVariantId])
+  @@index([quantityAvailable, quantityReserved])
 }
 
 model InventoryTransaction {
@@ -1043,6 +1045,7 @@ model Cart {
 
   @@index([customerId])
   @@index([status])
+  @@index([customerId, status])
 }
 
 model CartItem {
@@ -1134,6 +1137,8 @@ model Order {
   @@index([status])
   @@index([paymentStatus])
   @@index([fulfillmentStatus])
+  @@index([customerId, status, paymentStatus])
+  @@index([status, paymentStatus, createdAt])
 }
 
 model OrderItem {
@@ -1253,6 +1258,7 @@ model Payment {
   refunds      Refund[]
 
   @@index([orderId])
+  @@index([providerOrderId])
   @@index([providerPaymentId])
 }
 
