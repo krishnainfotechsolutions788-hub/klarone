@@ -1002,9 +1002,7 @@ export default function StaffInventoryPage() {
 
         {/* Footer helper */}
         <div className="mt-6 text-center text-[12px] text-neutral-600">
-          <a href="#" className="hover:underline">
-            Learn more about managing inventory
-          </a>
+          <span>Inventory changes sync directly with storefront stock availability.</span>
         </div>
       </div>
       </div>

@@ -1,16 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCustomerAuth } from "@/components/auth/customer-auth-provider";
 import { OrdersList } from "@/components/orders/orders-list";
 
 export function AccountHub() {
-  const { customer, logout } = useCustomerAuth();
+  const router = useRouter();
+  const { customer, isLoading, isAuthenticated, logout } = useCustomerAuth();
   const [activeTab, setActiveTab] = useState<"profile" | "orders">("profile");
 
-  const person = customer?.person;
-  const displayName = [person?.firstName, person?.lastName].filter(Boolean).join(" ") || "Valued Customer";
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace("/login?next=/account");
+    }
+  }, [isLoading, isAuthenticated, router]);
+
+  if (isLoading || !isAuthenticated || !customer) {
+    return (
+      <div className="space-y-8" aria-busy="true" aria-label="Loading account">
+        <div className="flex flex-col gap-3 border-b border-stone-200/80 pb-6">
+          <div className="h-10 w-52 animate-pulse rounded-xl bg-stone-200" />
+          <div className="h-4 w-44 animate-pulse rounded bg-stone-200" />
+        </div>
+        <div className="max-w-2xl rounded-3xl bg-[#f0f2ee] p-8 space-y-5">
+          <div className="h-6 w-48 animate-pulse rounded bg-stone-200" />
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div className="h-12 animate-pulse rounded-xl bg-stone-200/80" />
+            <div className="h-12 animate-pulse rounded-xl bg-stone-200/80" />
+            <div className="h-12 animate-pulse rounded-xl bg-stone-200/80" />
+            <div className="h-12 animate-pulse rounded-xl bg-stone-200/80" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const person = customer.person;
+  const displayName = [person?.firstName, person?.lastName].filter(Boolean).join(" ") || "Klarone Customer";
   const displayEmail = person?.email || "Not added";
   const displayPhone = person?.phone || "Not added";
 

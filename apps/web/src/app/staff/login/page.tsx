@@ -33,7 +33,7 @@ export default function StaffLoginPage() {
     try {
       const result = await staffLogin(email.trim(), password);
       setStaffAccessToken(result.accessToken, rememberMe);
-      router.replace("/staff/inventory");
+      router.replace("/staff");
     } catch (err) {
       setError(
         err instanceof Error
@@ -261,7 +261,7 @@ export default function StaffLoginPage() {
             className="relative h-full w-full overflow-hidden rounded-[24px] bg-[#F7F8F4] shadow-sm"
           >
             <Image
-              src="/mobile.png"
+              src="/mobile.webp"
               alt="Klarone Operational Workspace"
               fill
               priority

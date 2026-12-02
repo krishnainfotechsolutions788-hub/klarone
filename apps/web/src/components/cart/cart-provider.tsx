@@ -353,14 +353,16 @@ export function CartProvider({
   async function addItem({
     product,
     variantId,
-  }: AddToCartInput) {
+    quantity = 1,
+  }: AddToCartInput): Promise<void> {
+    const qty = Math.max(1, Math.floor(Number.isFinite(quantity) ? quantity : 1));
     const variant =
       product.variants.find(
         (item) => item.id === variantId,
       );
 
     if (!variant) {
-      return;
+      throw new Error("Selected laptop configuration is unavailable.");
     }
 
     if (accessToken && customer) {
@@ -373,7 +375,7 @@ export function CartProvider({
             customerAccessToken,
             {
               variantId,
-              quantity: 1,
+              quantity: qty,
             },
           );
 
@@ -392,6 +394,9 @@ export function CartProvider({
           "Failed to add item to customer cart",
           error,
         );
+        throw error instanceof Error
+          ? error
+          : new Error("Failed to add item to cart.");
       }
 
       return;
@@ -410,7 +415,7 @@ export function CartProvider({
             ? {
                 ...item,
                 quantity:
-                  item.quantity + 1,
+                  item.quantity + qty,
               }
             : item,
         );
@@ -431,7 +436,7 @@ export function CartProvider({
         compareAtPrice:
           variant.compareAtPrice,
         currency: variant.currency,
-        quantity: 1,
+        quantity: qty,
         imageUrl:
           product.media?.[0]?.url ?? null,
         brandName:

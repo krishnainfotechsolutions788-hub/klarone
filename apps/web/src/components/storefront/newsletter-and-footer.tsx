@@ -202,6 +202,11 @@ export function StorefrontFooter() {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/support" className="transition-colors hover:text-white">
+                    Support &amp; Repairs
+                  </Link>
+                </li>
+                <li>
                   <Link href="/privacy" className="transition-colors hover:text-white">
                     Privacy Policy
                   </Link>
@@ -299,7 +304,7 @@ export function StorefrontFooter() {
         {/* Bottom Bar: Copyright + Currency Selector + Payment Icons */}
         <div className="mt-8 pt-6 border-t border-white/10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between text-xs text-stone-400">
           <div>
-            © {new Date().getFullYear()} Klarone Retail Pvt. Ltd. All rights reserved.
+            © {new Date().getFullYear()} Klarone (Krishna Infotech Solution). All rights reserved.
           </div>
 
           <div className="flex flex-wrap items-center gap-4">

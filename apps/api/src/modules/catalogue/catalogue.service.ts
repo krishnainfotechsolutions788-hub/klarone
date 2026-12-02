@@ -400,8 +400,15 @@ export class CatalogueService {
     }
 
     if (params.inStockOnly) {
-      variantWhere.inventories = {
-        some: { quantityAvailable: { gt: 0 } },
+      const inStockRows = await this.prisma.$queryRaw<
+        Array<{ productVariantId: bigint }>
+      >`
+        SELECT DISTINCT "productVariantId"
+        FROM "Inventory"
+        WHERE ("quantityAvailable" - "quantityReserved") > 0
+      `;
+      variantWhere.id = {
+        in: inStockRows.map((row) => row.productVariantId),
       };
     }
 
@@ -419,63 +426,88 @@ export class CatalogueService {
       };
     }
 
-    const where: Record<string, unknown> = {
-      status: "PUBLISHED",
-      ...(search
-        ? {
-          OR: [
-            {
+    const andConditions: Array<Record<string, unknown>> = [];
+
+    if (search) {
+      andConditions.push({
+        OR: [
+          {
+            name: {
+              contains: search,
+              mode: "insensitive" as const,
+            },
+          },
+          {
+            shortDescription: {
+              contains: search,
+              mode: "insensitive" as const,
+            },
+          },
+          {
+            brand: {
               name: {
                 contains: search,
                 mode: "insensitive" as const,
               },
             },
-            {
-              shortDescription: {
-                contains: search,
-                mode: "insensitive" as const,
-              },
-            },
-            {
-              brand: {
-                name: {
-                  contains: search,
-                  mode: "insensitive" as const,
+          },
+        ],
+      });
+    }
+
+    const collectionSlugList =
+      params.collectionSlugs && params.collectionSlugs.length > 0
+        ? params.collectionSlugs
+        : params.collectionSlug
+          ? [params.collectionSlug]
+          : [];
+
+    if (collectionSlugList.length > 0) {
+      const collectionSlugFilter =
+        collectionSlugList.length === 1
+          ? collectionSlugList[0]
+          : { in: collectionSlugList };
+
+      andConditions.push({
+        OR: [
+          {
+            collections: {
+              some: {
+                collection: {
+                  slug: collectionSlugFilter,
+                  status: "ACTIVE",
                 },
               },
             },
-          ],
-        }
-        : {}),
+          },
+          {
+            variants: {
+              some: {
+                status: "ACTIVE",
+                collectionVariants: {
+                  some: {
+                    collection: {
+                      slug: collectionSlugFilter,
+                      status: "ACTIVE",
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      });
+    }
+
+    const where: Record<string, unknown> = {
+      status: "PUBLISHED",
+      ...(andConditions.length > 0 ? { AND: andConditions } : {}),
       ...(brandCondition ? { brand: brandCondition } : {}),
       ...(params.categorySlug
         ? {
           category: {
             slug: params.categorySlug,
             status: "ACTIVE",
-          },
-        }
-        : {}),
-      ...(params.collectionSlugs && params.collectionSlugs.length > 0
-        ? {
-          collections: {
-            some: {
-              collection: {
-                slug: { in: params.collectionSlugs },
-                status: "ACTIVE",
-              },
-            },
-          },
-        }
-        : params.collectionSlug
-        ? {
-          collections: {
-            some: {
-              collection: {
-                slug: params.collectionSlug,
-                status: "ACTIVE",
-              },
-            },
           },
         }
         : {}),
@@ -572,6 +604,7 @@ export class CatalogueService {
 
   async findProductFacets(params: {
     categorySlug?: string;
+    collectionSlug?: string;
   }) {
     // 1. Fetch ALL master active taxonomy options (Brands, Collections, RAM, Storage)
     // so options never disappear from the filter sidebar even when count is 0.
@@ -588,7 +621,7 @@ export class CatalogueService {
       }),
     ]);
 
-    // 2. Query products in category scope to calculate dynamic match counts.
+    // 2. Query products in category/collection scope to calculate dynamic match counts.
     // In accordance with industry-standard Disjunctive Faceting (Shopify, Amazon, BestBuy):
     // Facet counts for collections/brands within the category represent their independent totals
     // so selecting one option does not make sibling options vanish or collapse to 0.
@@ -600,6 +633,37 @@ export class CatalogueService {
             slug: params.categorySlug,
             status: "ACTIVE",
           },
+        }
+        : {}),
+      ...(params.collectionSlug
+        ? {
+          OR: [
+            {
+              collections: {
+                some: {
+                  collection: {
+                    slug: params.collectionSlug,
+                    status: "ACTIVE",
+                  },
+                },
+              },
+            },
+            {
+              variants: {
+                some: {
+                  status: "ACTIVE",
+                  collectionVariants: {
+                    some: {
+                      collection: {
+                        slug: params.collectionSlug,
+                        status: "ACTIVE",
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          ],
         }
         : {}),
     };

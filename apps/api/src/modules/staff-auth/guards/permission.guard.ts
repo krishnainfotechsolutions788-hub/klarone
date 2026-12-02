@@ -22,6 +22,14 @@ export class StaffPermissionGuard implements CanActivate {
     { permissions: Set<string>; expiresAt: number }
   >();
 
+  static invalidateUser(userAccountId: bigint | string): void {
+    StaffPermissionGuard.permissionCache.delete(userAccountId.toString());
+  }
+
+  static invalidateAll(): void {
+    StaffPermissionGuard.permissionCache.clear();
+  }
+
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,

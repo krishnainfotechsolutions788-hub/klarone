@@ -200,7 +200,7 @@ export default function NewStaffMemberPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="staff@klarone.com"
+                  placeholder="staff@klarone.in"
                   className="mt-1 w-full rounded-lg border border-[#c9cccf] bg-[#fdfdfd] px-3 py-2 text-xs text-[#303030] focus:border-[#008060] focus:bg-white focus:outline-none"
                 />
               </div>

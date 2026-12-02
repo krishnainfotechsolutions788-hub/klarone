@@ -1,4 +1,4 @@
-import type { CatalogueProductDetail } from "./catalogue";
+import type { CatalogueProduct, CatalogueProductDetail } from "./catalogue";
 
 export interface CartItem {
   id?: string;
@@ -19,15 +19,16 @@ export interface CartItem {
 }
 
 export interface AddToCartInput {
-  product: CatalogueProductDetail;
+  product: CatalogueProduct | CatalogueProductDetail;
   variantId: string;
+  quantity?: number;
 }
 
 export interface CartContextValue {
   items: CartItem[];
   itemCount: number;
   subtotal: string;
-  addItem: (input: AddToCartInput) => void;
+  addItem: (input: AddToCartInput) => Promise<void>;
   removeItem: (variantId: string) => void;
   updateQuantity: (
     variantId: string,

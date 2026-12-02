@@ -725,6 +725,57 @@ export class DraftOrdersService {
       });
 
       for (const item of draft.items) {
+        if (item.productVariantId) {
+          let remaining = item.quantity;
+          const inventories = await tx.inventory.findMany({
+            where: { productVariantId: item.productVariantId },
+            orderBy: { id: "asc" },
+          });
+
+          for (const inv of inventories) {
+            if (remaining <= 0) break;
+            const available = inv.quantityAvailable - inv.quantityReserved;
+            if (available <= 0) continue;
+
+            const deductQty = Math.min(remaining, available);
+            const updated = await tx.$queryRaw<
+              Array<{ id: bigint; quantityAvailable: number }>
+            >`
+              UPDATE "Inventory"
+              SET "quantityAvailable" = "quantityAvailable" - ${deductQty}
+              WHERE "id" = ${inv.id}
+                AND ("quantityAvailable" - "quantityReserved") >= ${deductQty}
+              RETURNING "id", "quantityAvailable"
+            `;
+
+            if (updated.length === 0) continue;
+
+            await tx.inventoryTransaction.create({
+              data: {
+                inventoryId: inv.id,
+                productVariantId: item.productVariantId,
+                warehouseId: inv.warehouseId,
+                transactionType: "SALE",
+                quantity: -deductQty,
+                referenceType: "ORDER",
+                referenceId: order.id,
+                previousQuantity: inv.quantityAvailable,
+                newQuantity: updated[0].quantityAvailable,
+                performedByUserId: changedByUserId,
+                notes: `Completed draft order ${draft.draftNumber}`,
+              },
+            });
+
+            remaining -= deductQty;
+          }
+
+          if (remaining > 0) {
+            throw new BadRequestException(
+              `Insufficient available stock for ${item.productName} (${item.sku})`,
+            );
+          }
+        }
+
         await tx.orderItem.create({
           data: {
             orderId: order.id,

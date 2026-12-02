@@ -2,14 +2,22 @@ import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP, bearer, jwt } from "better-auth/plugins";
 import { dash, sendEmail } from "@better-auth/infra";
+import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@klarone/db";
 
 export function createBetterAuth(prisma: PrismaClient) {
-  const secret =
-    process.env.BETTER_AUTH_SECRET ||
-    process.env.JWT_SECRET ||
-    "klarone-better-auth-secret-super-secure-key-24082408";
+  const configuredSecret =
+    process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET;
+
+  if (!configuredSecret && process.env.NODE_ENV === "production") {
+    throw new Error(
+      "BETTER_AUTH_SECRET (or JWT_SECRET) environment variable is required in production.",
+    );
+  }
+
+  const secret = configuredSecret || randomBytes(32).toString("hex");
   const baseURL = process.env.BETTER_AUTH_URL || "http://localhost:3000";
+  const isHttps = baseURL.trim().toLowerCase().startsWith("https://");
 
   // Google OAuth Credentials
   const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
@@ -32,15 +40,20 @@ export function createBetterAuth(prisma: PrismaClient) {
       accountLinking: {
         enabled: true,
       },
-      skipStateCookieCheck: true,
+      skipStateCookieCheck: false,
     },
     advanced: {
-      useSecureCookies: true,
-      defaultCookieAttributes: {
-        sameSite: "none",
-        secure: true,
-        partitioned: true,
-      },
+      useSecureCookies: isHttps,
+      defaultCookieAttributes: isHttps
+        ? {
+            sameSite: "none",
+            secure: true,
+            partitioned: true,
+          }
+        : {
+            sameSite: "lax",
+            secure: false,
+          },
       crossSubDomainCookies: {
         enabled: false,
       },
@@ -66,9 +79,11 @@ export function createBetterAuth(prisma: PrismaClient) {
       dash(),
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {
-          console.log("=================================================");
-          console.log(`[Better Auth Email OTP] Sending to: ${email} | Code: ${otp} | Type: ${type}`);
-          console.log("=================================================");
+          if (process.env.NODE_ENV !== "production") {
+            console.log("=================================================");
+            console.log(`[Better Auth Email OTP] Sending to: ${email} | Code: ${otp} | Type: ${type}`);
+            console.log("=================================================");
+          }
 
           // 1. Try sending via Better Auth Infra Cloud
           try {

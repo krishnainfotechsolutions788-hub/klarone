@@ -1,5 +1,6 @@
 import Script from "next/script";
 import type { Metadata, Viewport } from "next";
+import { NonBlockingFonts } from "@/components/common/non-blocking-fonts";
 import { RouteProgressBar } from "@/components/common/route-progress-bar";
 import "./globals.css";
 import { CartProvider } from "../components/cart/cart-provider";
@@ -12,6 +13,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://klarone.in"),
     title: {
         default: "Klarone — Laptop Ownership Ecosystem | Kolkata",
         template: "%s | Klarone",
@@ -57,7 +59,7 @@ const organizationJsonLd = {
     description:
         "Laptop Ownership Ecosystem in Kolkata offering AI-guided laptop advisory, authentic brand sales, white-glove setup, repairs, and lifetime hardware upgrades.",
     url: "https://klarone.in",
-    telephone: "+91 98300 00000",
+    telephone: "+91 90605 57296",
     priceRange: "₹₹₹",
     address: {
         "@type": "PostalAddress",
@@ -110,6 +112,8 @@ export default function RootLayout({
             suppressHydrationWarning
         >
             <head>
+                <link rel="preconnect" href="https://fonts.googleapis.com" />
+                <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
                 <script
                     type="application/ld+json"
                     dangerouslySetInnerHTML={{
@@ -118,6 +122,7 @@ export default function RootLayout({
                 />
             </head>
             <body className="antialiased">
+                <NonBlockingFonts />
                 {/* Instant Feedback Top Progress Bar (Brand Accent: #d6f088 / #10b981) */}
                 <RouteProgressBar />
                 <CustomerAuthProvider>

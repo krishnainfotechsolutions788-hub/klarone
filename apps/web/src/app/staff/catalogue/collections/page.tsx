@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getStaffAccessToken } from "@/lib/staff-auth-api";
+import { clearStaffAccessToken, getStaffAccessToken } from "@/lib/staff-auth-api";
 import {
   getStaffCollections,
+  StaffCatalogueApiError,
   type StaffCollectionListItem,
 } from "@/lib/staff-catalogue-api";
 
@@ -12,6 +13,7 @@ export default function StaffCollectionsListPage() {
   const router = useRouter();
   const [collections, setCollections] = useState<StaffCollectionListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -31,6 +33,7 @@ export default function StaffCollectionsListPage() {
 
   async function load(token: string, targetPage: number, q: string) {
     setLoading(true);
+    setError("");
     try {
       const data = await getStaffCollections(token, {
         search: q,
@@ -41,7 +44,17 @@ export default function StaffCollectionsListPage() {
       setTotal(data.pagination.total);
       setTotalPages(Math.max(data.pagination.totalPages, 1));
       setPage(data.pagination.page);
-    } catch {
+    } catch (err) {
+      if (err instanceof StaffCatalogueApiError && err.status === 401) {
+        clearStaffAccessToken();
+        router.replace("/staff/login");
+        return;
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load collections. Please try again.",
+      );
       setCollections([]);
       setTotal(0);
       setTotalPages(1);
@@ -115,6 +128,24 @@ export default function StaffCollectionsListPage() {
             </button>
           </div>
         </div>
+
+        {/* Error Banner */}
+        {error && (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-[#fed3d1] bg-[#fff4f4] px-4 py-2.5 text-[13px] text-[#8a1c14]">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const token = getStaffAccessToken();
+                if (token) void load(token, page, search);
+                else router.replace("/staff/login");
+              }}
+              className="shrink-0 font-medium underline hover:text-[#5a100c]"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Filter / Search Bar */}
         <div className="flex items-stretch gap-0 rounded-xl border border-neutral-200 bg-white">

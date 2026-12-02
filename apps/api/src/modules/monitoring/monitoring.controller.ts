@@ -67,7 +67,7 @@ export class MonitoringController {
   }
 
   @Patch("alert-rules/:id")
-  @RequirePermission("platform.settings.read")
+  @RequirePermission("platform.settings.write")
   async updateAlertRule(
     @Param("id") id: string,
     @Body() body: Partial<AlertRuleConfig>,
@@ -76,7 +76,7 @@ export class MonitoringController {
   }
 
   @Post("alerts/:id/ack")
-  @RequirePermission("platform.settings.read")
+  @RequirePermission("platform.settings.write")
   async acknowledgeAlert(@Param("id") id: string) {
     this.metricsService.acknowledgeAlert(id);
     return { success: true, alertId: id };

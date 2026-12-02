@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { PrismaModule } from "../../database/prisma.module";
+import { RateLimitModule } from "../../common/rate-limit/rate-limit.module";
 import { StaffAuthController } from "./staff-auth.controller";
 import { StaffAuthService } from "./staff-auth.service";
 import { StaffAuthGuard } from "./guards/staff-auth.guard";
@@ -11,6 +12,7 @@ import { StaffPermissionGuard } from "./guards/permission.guard";
   imports: [
     ConfigModule,
     PrismaModule,
+    RateLimitModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
