@@ -66,6 +66,7 @@ export class CatalogueController {
   ) {
     return this.catalogueService.findProductFacets({
       categorySlug,
+      collectionSlug,
     });
   }
 

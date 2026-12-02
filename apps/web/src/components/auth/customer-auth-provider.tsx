@@ -119,7 +119,6 @@ export function CustomerAuthProvider({
             credentials: "include",
           },
         });
-        console.log("[CustomerAuth] Better Auth session check result:", sessionRes);
 
         if (sessionRes?.data?.user?.email) {
           // Sync Better Auth user with backend customer-auth service

@@ -534,12 +534,10 @@ export default function StaffDashboardPage() {
               <KpiCard
                 label="Total Orders"
                 value={loading ? "—" : data.orderTotal.toLocaleString("en-IN")}
-                sub="▲ +4.2% vs last week"
-                subColor="text-[#008060]"
+                sub="All-time orders"
+                subColor="text-[#616161]"
                 href="/staff/orders"
                 iconBg="bg-[#f3f0ff]"
-                spark={[12, 19, 14, 25, 22, 30, 28, 38, 32, 45]}
-                sparkColor="#7c3aed"
                 loading={loading}
                 icon={
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#7c3aed]">
@@ -549,14 +547,12 @@ export default function StaffDashboardPage() {
                 }
               />
               <KpiCard
-                label="Revenue Collected"
+                label="Recent Orders Revenue"
                 value={loading ? "—" : money(totalSalesAmount)}
-                sub="Paid + Delivered"
+                sub={`Paid + Delivered (last ${data.orders.length} orders)`}
                 subColor="text-[#616161]"
                 href="/staff/orders"
                 iconBg="bg-[#edfcf3]"
-                spark={[8, 15, 12, 20, 18, 26, 22, 34, 30, 42]}
-                sparkColor="#008060"
                 loading={loading}
                 icon={
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#008060]">
@@ -565,14 +561,12 @@ export default function StaffDashboardPage() {
                 }
               />
               <KpiCard
-                label="Unfulfilled"
+                label="Unfulfilled (Recent)"
                 value={loading ? "—" : unfulfilledCount}
-                sub={unfulfilledCount > 0 ? "Needs attention" : "All fulfilled ✓"}
+                sub={unfulfilledCount > 0 ? `In last ${data.orders.length} orders` : "Recent orders fulfilled ✓"}
                 subColor={unfulfilledCount > 0 ? "text-[#b54708]" : "text-[#008060]"}
                 href="/staff/orders"
                 iconBg="bg-[#fffbeb]"
-                spark={[24, 30, 20, 35, 40, 28, 48, 52, 44, 60]}
-                sparkColor="#d97706"
                 loading={loading}
                 icon={
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#d97706]">
@@ -592,8 +586,6 @@ export default function StaffDashboardPage() {
               subColor={lowStockItems.length > 0 ? "text-[#b30000]" : "text-[#008060]"}
               href="/staff/inventory"
               iconBg="bg-[#fff4f4]"
-              spark={[35, 32, 28, 40, 36, 45, 39, 48, 52, 46]}
-              sparkColor="#dc2626"
               loading={loading}
               icon={
                 <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#dc2626]">
@@ -613,8 +605,6 @@ export default function StaffDashboardPage() {
                 subColor="text-[#008060]"
                 href="/staff/catalogue/products"
                 iconBg="bg-[#fdf4ff]"
-                spark={[10, 15, 18, 22, 24, 24, 25, 25, 26, 28]}
-                sparkColor="#9333ea"
                 loading={loading}
                 icon={
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#9333ea]">
@@ -629,8 +619,6 @@ export default function StaffDashboardPage() {
                 subColor="text-[#616161]"
                 href="/staff/inventory"
                 iconBg="bg-[#edfcf3]"
-                spark={[40, 45, 42, 50, 48, 55, 52, 60, 58, 64]}
-                sparkColor="#008060"
                 loading={loading}
                 icon={
                   <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5 text-[#008060]">
@@ -687,7 +675,7 @@ export default function StaffDashboardPage() {
               href: "/staff/catalogue/products",
             },
             {
-              label: "Fulfillment Rate",
+              label: "Recent Fulfillment Rate",
               permission: "orders.read",
               value: loading ? null : `${fulfillmentRate}%`,
               iconBg: "bg-[#edfcf3]",

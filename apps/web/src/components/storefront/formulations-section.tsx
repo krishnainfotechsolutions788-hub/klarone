@@ -14,7 +14,7 @@ const FALLBACK_COLLECTION_CARDS = [
     titlePrimary: "Video Editing &",
     titleSecondary: "Content Creation",
     slug: "content-creation",
-    fallbackImage: "/formulation-1.jpg",
+    fallbackImage: "/formulation-1.webp",
     description: "Color-accurate 100% sRGB/DCI-P3 panels and GPU acceleration",
   },
   {
@@ -22,7 +22,7 @@ const FALLBACK_COLLECTION_CARDS = [
     titlePrimary: "Ultra-Portable &",
     titleSecondary: "All-Day Battery",
     slug: "thin-light-travel",
-    fallbackImage: "/formulation-2.jpg",
+    fallbackImage: "/formulation-2.webp",
     description: "Sub-1.5kg ultrabooks with 10+ hour battery life for hybrid professionals",
   },
   {
@@ -30,7 +30,7 @@ const FALLBACK_COLLECTION_CARDS = [
     titlePrimary: "Top Rated &",
     titleSecondary: "Flagship Picks",
     slug: "top-picks",
-    fallbackImage: "/formulation-3.jpg",
+    fallbackImage: "/formulation-3.webp",
     description: "Handpicked benchmark laptops known for uncompromising build quality",
   },
 ];

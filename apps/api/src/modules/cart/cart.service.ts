@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import Decimal from "decimal.js";
 
 import { PrismaService } from "../../database/prisma.service";
 import type { AuthenticatedCustomer } from "../customer-auth/types/customer-session.types";
@@ -306,18 +307,18 @@ export class CartService {
   }
 
   private serializeCart(cart: any) {
-    let subtotal = 0;
+    let subtotal = new Decimal(0);
     let itemCount = 0;
 
     const items = cart.items.map((item: any) => {
-      const currentUnitPrice = Number(
+      const currentUnitPrice = new Decimal(
         item.productVariant.sellingPrice.toString(),
       );
 
       const quantity = item.quantity;
-      const lineTotal = currentUnitPrice * quantity;
+      const lineTotal = currentUnitPrice.mul(quantity);
 
-      subtotal += lineTotal;
+      subtotal = subtotal.add(lineTotal);
       itemCount += quantity;
 
       return {

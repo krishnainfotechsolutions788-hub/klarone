@@ -1,13 +1,16 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import * as argon2 from "argon2";
+import { randomBytes } from "node:crypto";
 import { PrismaService } from "../../database/prisma.service";
 import { toJsonSafe } from "../../common/serialization/json-safe";
 import { AuditService } from "../audit/audit.service";
+import { StaffPermissionGuard } from "../staff-auth/guards/permission.guard";
 import type {
   CreateRoleDto,
   CreateStaffMemberDto,
@@ -221,6 +224,8 @@ export class StaffManagementService {
       }
     });
 
+    StaffPermissionGuard.invalidateAll();
+
     await this.auditService.log({
       userAccountId: actorUserId,
       action: "role.update",
@@ -259,6 +264,8 @@ export class StaffManagementService {
     await this.prisma.role.delete({
       where: { id: roleId },
     });
+
+    StaffPermissionGuard.invalidateAll();
 
     await this.auditService.log({
       userAccountId: actorUserId,
@@ -485,7 +492,13 @@ export class StaffManagementService {
       throw new ConflictException(`Employee code "${employeeCode}" is already in use.`);
     }
 
-    const rawPassword = dto.password?.trim() || "KlaroneStaff@2026";
+    const roleIds = dto.roleIds && dto.roleIds.length > 0 ? dto.roleIds : [];
+    if (roleIds.length > 0) {
+      await this.ensureCanAssignRoles(roleIds, actorUserId);
+    }
+
+    const providedPassword = dto.password?.trim();
+    const rawPassword = providedPassword || randomBytes(16).toString("base64url");
     if (rawPassword.length < 8) {
       throw new BadRequestException("Password must be at least 8 characters long.");
     }
@@ -590,6 +603,10 @@ export class StaffManagementService {
       }
     }
 
+    if (Array.isArray(dto.roleIds) && dto.roleIds.length > 0) {
+      await this.ensureCanAssignRoles(dto.roleIds, actorUserId);
+    }
+
     await this.prisma.$transaction(async (tx) => {
       // Update Person
       if (dto.firstName || dto.lastName !== undefined || dto.phone !== undefined || dto.status) {
@@ -661,6 +678,8 @@ export class StaffManagementService {
       }
     });
 
+    StaffPermissionGuard.invalidateUser(userAccountId);
+
     await this.auditService.log({
       userAccountId: actorUserId,
       action: "staff.update",
@@ -730,6 +749,8 @@ export class StaffManagementService {
       }
     });
 
+    StaffPermissionGuard.invalidateUser(userAccountId);
+
     await this.auditService.log({
       userAccountId: actorUserId,
       action: "staff.disable",
@@ -740,6 +761,49 @@ export class StaffManagementService {
     });
 
     return toJsonSafe({ success: true, message: "Staff account disabled successfully." });
+  }
+
+  private async ensureCanAssignRoles(
+    roleIds: number[],
+    actorUserId?: bigint,
+  ): Promise<void> {
+    if (roleIds.length === 0) return;
+
+    const targetRoles = await this.prisma.role.findMany({
+      where: { id: { in: roleIds } },
+      select: { id: true, name: true },
+    });
+
+    const includesSuperAdmin = targetRoles.some(
+      (role) => role.name === "SUPER_ADMIN",
+    );
+    if (!includesSuperAdmin) {
+      return;
+    }
+
+    if (!actorUserId) {
+      throw new ForbiddenException(
+        "Only a SUPER_ADMIN can assign the SUPER_ADMIN role.",
+      );
+    }
+
+    const actorSuperAdminRole = await this.prisma.userRole.findFirst({
+      where: {
+        userAccountId: actorUserId,
+        status: "ACTIVE",
+        role: {
+          name: "SUPER_ADMIN",
+          status: "ACTIVE",
+        },
+      },
+      select: { roleId: true },
+    });
+
+    if (!actorSuperAdminRole) {
+      throw new ForbiddenException(
+        "Only a SUPER_ADMIN can assign the SUPER_ADMIN role.",
+      );
+    }
   }
 
   private mapStaffAccount(acc: any) {

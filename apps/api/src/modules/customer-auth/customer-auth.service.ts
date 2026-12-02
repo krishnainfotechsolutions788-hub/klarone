@@ -323,8 +323,21 @@ export class CustomerAuthService {
         }
 
         if (person && person.userAccount) {
-          // Link this provider identity to the existing userAccount and update missing details
+          // Link this provider identity to the existing userAccount only if it is an ACTIVE CUSTOMER account
           const userAccount = person.userAccount;
+
+          if (userAccount.accountType !== "CUSTOMER") {
+            throw new ConflictException(
+              "Authentication identity belongs to a non-customer account",
+            );
+          }
+
+          if (userAccount.status !== "ACTIVE") {
+            throw new ConflictException(
+              "Customer account is inactive",
+            );
+          }
+
           let customer = userAccount.customer;
 
           if (!customer) {

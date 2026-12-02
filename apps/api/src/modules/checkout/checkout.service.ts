@@ -397,8 +397,8 @@ export class CheckoutService {
           productName: string;
           sku: string;
           quantity: number;
-          unitPrice: number;
-          totalAmount: number;
+          unitPrice: string;
+          totalAmount: string;
         }> = [];
 
         for (const cartItem of cart.items) {
@@ -475,9 +475,9 @@ export class CheckoutService {
               variant.sku,
             quantity,
             unitPrice:
-              unitPrice.toNumber(),
+              unitPrice.toFixed(2),
             totalAmount:
-              lineTotal.toNumber(),
+              lineTotal.toFixed(2),
           });
         }
 
@@ -704,13 +704,9 @@ export class CheckoutService {
                   quantity:
                     item.quantity,
                   unitPrice:
-                    item.unitPrice.toFixed(
-                      2,
-                    ),
+                    item.unitPrice,
                   totalAmount:
-                    item.totalAmount.toFixed(
-                      2,
-                    ),
+                    item.totalAmount,
                 }),
               ),
           },
@@ -874,6 +870,98 @@ export class CheckoutService {
       },
     );
   }
+  async expireStalePendingOrders(batchSize = 50): Promise<number> {
+    const cutoff = new Date(Date.now() - PENDING_ORDER_TIMEOUT_MS);
+
+    const staleOrders = await this.prisma.order.findMany({
+      where: {
+        status: "PENDING",
+        paymentStatus: "PENDING",
+        placedAt: null,
+        createdAt: { lt: cutoff },
+      },
+      orderBy: { createdAt: "asc" },
+      take: batchSize,
+      include: {
+        items: {
+          orderBy: { id: "asc" },
+        },
+      },
+    });
+
+    let expiredCount = 0;
+
+    for (const order of staleOrders) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const fresh = await tx.order.findUnique({
+            where: { id: order.id },
+            select: { status: true, paymentStatus: true, placedAt: true },
+          });
+          if (
+            !fresh ||
+            fresh.status !== "PENDING" ||
+            fresh.paymentStatus !== "PENDING" ||
+            fresh.placedAt !== null
+          ) {
+            return;
+          }
+
+          // Best-effort release of reserved stock (clamp safely so one anomaly never blocks sweep)
+          for (const item of order.items) {
+            if (!item.productVariantId) continue;
+            let remaining = item.quantity;
+            const inventories = await tx.inventory.findMany({
+              where: {
+                productVariantId: item.productVariantId,
+                quantityReserved: { gt: 0 },
+              },
+              orderBy: { id: "asc" },
+            });
+
+            for (const inv of inventories) {
+              if (remaining <= 0) break;
+              const releaseQty = Math.min(remaining, inv.quantityReserved);
+              if (releaseQty <= 0) continue;
+
+              const updated = await tx.$queryRaw<Array<{ id: bigint }>>`
+                UPDATE "Inventory"
+                SET "quantityReserved" = "quantityReserved" - ${releaseQty}
+                WHERE "id" = ${inv.id}
+                  AND "quantityReserved" >= ${releaseQty}
+                RETURNING "id"
+              `;
+              if (updated.length > 0) {
+                remaining -= releaseQty;
+              }
+            }
+          }
+
+          await tx.order.update({
+            where: { id: order.id },
+            data: { status: "CANCELLED" },
+          });
+
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId: order.id,
+              oldStatus: "PENDING",
+              newStatus: "CANCELLED",
+              changedByUserId: null,
+              notes: "Scheduled cleanup: pending checkout expired after 15 minutes; reservation released",
+            },
+          });
+
+          expiredCount += 1;
+        });
+      } catch {
+        // Continue sweeping remaining orders even if one fails concurrently
+      }
+    }
+
+    return expiredCount;
+  }
+
   private async releaseInventoryForOrder(
     tx: Parameters<
       Parameters<

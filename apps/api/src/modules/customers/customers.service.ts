@@ -631,32 +631,57 @@ export class CustomersService {
 
     const customer = await this.prisma.customer.findUnique({
       where: { customerCode: normalizedCode },
-      select: { id: true, personId: true, userAccountId: true },
+      select: {
+        id: true,
+        personId: true,
+        userAccountId: true,
+        _count: {
+          select: {
+            orders: true,
+            reviews: true,
+          },
+        },
+      },
     });
 
     if (!customer) {
       throw new NotFoundException("Customer not found.");
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      // Soft-delete or remove customer relationship
-      await tx.customer.delete({
-        where: { id: customer.id },
-      });
+    if (customer._count.orders > 0 || customer._count.reviews > 0) {
+      throw new ConflictException(
+        "Cannot delete a customer with existing orders or reviews. Archive or deactivate the customer instead.",
+      );
+    }
 
-      if (customer.userAccountId) {
-        await tx.authIdentity.deleteMany({
-          where: { userAccountId: customer.userAccountId },
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.customer.delete({
+          where: { id: customer.id },
         });
-        await tx.userAccount.delete({
-          where: { id: customer.userAccountId },
+
+        if (customer.userAccountId) {
+          await tx.authIdentity.deleteMany({
+            where: { userAccountId: customer.userAccountId },
+          });
+          await tx.userAccount.delete({
+            where: { id: customer.userAccountId },
+          });
+        }
+
+        await tx.person.delete({
+          where: { id: customer.personId },
         });
+      });
+    } catch (err: unknown) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === "P2003") {
+        throw new ConflictException(
+          "Cannot delete this customer because related records exist. Archive or deactivate the customer instead.",
+        );
       }
-
-      await tx.person.delete({
-        where: { id: customer.personId },
-      });
-    });
+      throw err;
+    }
 
     return { success: true, customerCode: normalizedCode };
   }

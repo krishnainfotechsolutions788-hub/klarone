@@ -1,13 +1,19 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { motion, useScroll, useTransform, useSpring, AnimatePresence } from "motion/react";
 import { useCustomerAuth } from "../auth/customer-auth-provider";
 import { useCart } from "../cart/cart-provider";
-import { getBrands, getCategories, getCollections } from "../../lib/api";
+import {
+  getBrands,
+  getCategories,
+  getCollections,
+  getSearchSuggestions,
+  type SearchSuggestionsResponse,
+} from "../../lib/api";
 import type {
   CatalogueBrand,
   CatalogueCategory,
@@ -15,13 +21,84 @@ import type {
 } from "../../types/catalogue";
 
 export function StorefrontHeader() {
+  const router = useRouter();
   const [activeMenu, setActiveMenu] = useState<string | null>(null);
   const [shopSubTab, setShopSubTab] = useState<"category" | "collection" | "brand" | "all">("category");
   const [categories, setCategories] = useState<CatalogueCategory[]>([]);
   const [collections, setCollections] = useState<CatalogueCollection[]>([]);
   const [brands, setBrands] = useState<CatalogueBrand[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchSuggestions, setSearchSuggestions] = useState<SearchSuggestionsResponse | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const { customer, isAuthenticated } = useCustomerAuth();
   const { itemCount } = useCart();
+
+  // Global Escape handler & Cmd/Ctrl+K shortcut for search modal
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        setActiveMenu(null);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (searchOpen) {
+      setTimeout(() => searchInputRef.current?.focus(), 60);
+    }
+  }, [searchOpen]);
+
+  // Debounced live search suggestions
+  useEffect(() => {
+    if (!searchOpen) return;
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setSearchSuggestions(null);
+      setSearchLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchLoading(true);
+    const timer = setTimeout(() => {
+      getSearchSuggestions(trimmed, 6)
+        .then((res) => {
+          if (!cancelled) setSearchSuggestions(res);
+        })
+        .catch(() => {
+          if (!cancelled) setSearchSuggestions(null);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchLoading(false);
+        });
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, searchOpen]);
+
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    setSearchOpen(false);
+    setMobileDrawerOpen(false);
+    if (trimmed) {
+      router.push(`/laptops?search=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push("/laptops");
+    }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -181,8 +258,19 @@ export function StorefrontHeader() {
               </Link>
             </div>
 
-            {/* Right Column: Account, Cart */}
-            <div className="flex items-center justify-end gap-2.5 sm:gap-4">
+            {/* Right Column: Search, Account, Cart */}
+            <div className="flex items-center justify-end gap-1.5 sm:gap-3">
+              {/* Mobile Search Trigger */}
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search laptops"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100/90 transition hover:text-white active:scale-90"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </button>
 
               {/* Account Icon on mobile and tablet */}
               <Link
@@ -285,9 +373,13 @@ export function StorefrontHeader() {
                       className={`relative ${idx >= 2 ? "hidden sm:block" : ""} ${idx >= 3 ? "hidden md:block" : ""}`}
                       onMouseEnter={() => setActiveMenu(item.key)}
                     >
-                      {/* Active Pill Highlight when hovering */}
+                      {/* Active Pill Highlight when hovering or toggled via keyboard */}
                       <button
                         type="button"
+                        aria-expanded={isActive}
+                        aria-controls="desktop-shop-mega-menu"
+                        onClick={() => setActiveMenu(isActive ? null : item.key)}
+                        onFocus={() => setActiveMenu(item.key)}
                         className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold tracking-normal transition-all duration-200 cursor-pointer active:scale-95 ${
                           isActive
                             ? "bg-[#d6f088] text-slate-950 shadow-sm"
@@ -325,7 +417,19 @@ export function StorefrontHeader() {
             </div>
 
             {/* Right Column: Action Icons */}
-            <div className="flex items-center justify-end gap-5">
+            <div className="flex items-center justify-end gap-4">
+              {/* Desktop Global Search Button */}
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search laptops"
+                className="flex h-9 items-center gap-2 rounded-full border border-emerald-700/60 bg-white/5 px-3.5 text-xs font-medium text-emerald-100/90 transition hover:bg-white/15 hover:text-white active:scale-95"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+                <span>Search</span>
+              </button>
 
               {/* Customer Account Icon */}
               <Link
@@ -375,8 +479,9 @@ export function StorefrontHeader() {
           Full-width white rounded card container matching Shopify reference typography & scale
         */}
         <AnimatePresence>
-          {!isMobile && activeMenu && (
+          {activeMenu && (
             <motion.div
+              id="desktop-shop-mega-menu"
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -580,9 +685,9 @@ export function StorefrontHeader() {
                           style={{ fontFamily: "var(--font-serif), 'Instrument Serif', Georgia, serif" }}
                           className="mt-2.5 text-[38px] font-normal leading-[1.08] text-white lg:text-[44px]"
                         >
-                          More daily
+                          Curated laptops,
                           <br />
-                          essentials
+                          ready in Kolkata
                         </h4>
                       </div>
 
@@ -656,6 +761,23 @@ export function StorefrontHeader() {
 
             {/* Drawer Body: Navigation Items */}
             <div className="flex-1 overflow-y-auto px-6 py-6">
+              {/* Mobile Drawer Search Form */}
+              <form onSubmit={handleSearchSubmit} className="mb-6">
+                <div className="relative flex items-center">
+                  <svg className="pointer-events-none absolute left-3.5 h-4 w-4 text-stone-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search laptops, brands, specs..."
+                    aria-label="Search laptops"
+                    className="h-11 w-full rounded-full border border-stone-300 bg-stone-50 pl-10 pr-4 text-sm text-slate-900 placeholder:text-stone-500 focus:border-slate-900 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </form>
+
               {mobileSection === "main" ? (
                 /* Primary Navigation List */
                 <div className="flex flex-col space-y-5">
@@ -861,9 +983,9 @@ export function StorefrontHeader() {
                       NEW IN
                     </span>
                     <h4 className="mt-2 font-serif text-2xl font-normal leading-tight text-white">
-                      More daily
+                      Curated laptops,
                       <br />
-                      essentials
+                      ready in Kolkata
                     </h4>
                     <div className="mt-4">
                       <Link
@@ -901,6 +1023,137 @@ export function StorefrontHeader() {
                 <span>🇮🇳</span>
                 <span>INR / India</span>
               </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+
+    {/* Global Search Modal */}
+    <AnimatePresence>
+      {searchOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search Klarone laptops"
+          className="fixed inset-0 z-[110] flex items-start justify-center px-4 pt-20 sm:pt-28"
+        >
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setSearchOpen(false)}
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+          />
+
+          <motion.div
+            initial={{ opacity: 0, y: -12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            transition={{ duration: 0.18 }}
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-3xl border border-stone-200 bg-white text-slate-900 shadow-2xl"
+          >
+            <form onSubmit={handleSearchSubmit} className="flex items-center border-b border-stone-200 px-4 py-3.5">
+              <svg className="h-5 w-5 shrink-0 text-stone-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search MacBook, ThinkPad, RTX, 16GB RAM..."
+                aria-label="Search laptops"
+                className="flex-1 bg-transparent px-3 text-sm sm:text-base text-slate-900 placeholder:text-stone-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="rounded-full bg-slate-950 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+              >
+                Search
+              </button>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                aria-label="Close search"
+                className="ml-2 flex h-8 w-8 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-slate-900"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </form>
+
+            <div className="max-h-[60vh] overflow-y-auto p-4">
+              {searchLoading ? (
+                <p className="py-6 text-center text-xs text-stone-500">Searching verified laptops…</p>
+              ) : searchSuggestions && searchSuggestions.products.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                    Matching Laptops
+                  </p>
+                  {searchSuggestions.products.map((item) => (
+                    <Link
+                      key={item.id}
+                      href={`/laptops/${item.slug}`}
+                      onClick={() => setSearchOpen(false)}
+                      className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 transition hover:bg-stone-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
+                        <p className="text-xs text-stone-600">
+                          {[item.brandName, item.ramGb ? `${item.ramGb}GB RAM` : null, item.storageGb ? `${item.storageGb}GB SSD` : null]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                      {item.sellingPrice != null && (
+                        <span className="shrink-0 text-sm font-semibold text-slate-900">
+                          {new Intl.NumberFormat("en-IN", {
+                            style: "currency",
+                            currency: "INR",
+                            maximumFractionDigits: 0,
+                          }).format(item.sellingPrice)}
+                        </span>
+                      )}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleSearchSubmit}
+                    className="mt-2 w-full rounded-xl bg-[#f0f2ee] py-2.5 text-center text-xs font-semibold text-slate-900 hover:bg-stone-200"
+                  >
+                    View all results for &ldquo;{searchQuery.trim()}&rdquo; →
+                  </button>
+                </div>
+              ) : searchQuery.trim().length >= 2 ? (
+                <div className="py-6 text-center">
+                  <p className="text-sm text-stone-600">
+                    Press Enter to search the full catalog for &ldquo;{searchQuery.trim()}&rdquo;.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                    Popular Searches
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {["MacBook", "ThinkPad", "Gaming", "Ultrabook", "16GB RAM", "Creator"].map((term) => (
+                      <button
+                        key={term}
+                        type="button"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          router.push(`/laptops?search=${encodeURIComponent(term)}`);
+                        }}
+                        className="rounded-full border border-stone-200 bg-stone-50 px-3.5 py-1.5 text-xs font-medium text-slate-800 transition hover:border-slate-900 hover:bg-white"
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </motion.div>
         </div>
